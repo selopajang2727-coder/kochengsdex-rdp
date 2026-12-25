@@ -1,0 +1,37 @@
+# Local workspace
+_extract/
+node_modules/
+
+# Build and delivery artifacts
+*.zip
+dist/
+
+# Runtime user data. NEVER commit these: they contain personal files,
+# WhatsApp/session state, databases, and bot API keys. Persistent RDP data
+# is stored by the Kochengsdex panel (server-side archive), not in Git.
+persistent-data/
+backups/
+.persistent-staging-*/
+.persistent-old-*/
+**/.wwebjs_auth/
+**/.wwebjs_store/
+**/auth_info/
+**/auth_info_baileys/
+**/session/
+**/sessions/
+**/*.session
+**/*.sqlite
+**/*.sqlite3
+**/*.db
+
+# Credentials and secrets must never be committed.
+**/.env
+**/.env.*
+!**/.env.example
+**/.npmrc
+**/id_rsa*
+**/id_ed25519*
+**/*.pem
+**/*.key
+**/*.p12
+**/*.pfx
