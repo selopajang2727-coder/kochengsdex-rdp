@@ -1,0 +1,123 @@
+name: Kochengsdex RDP Session
+
+on:
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+concurrency:
+  group: kochengsdex-desktop
+  cancel-in-progress: false
+
+jobs:
+  desktop:
+    name: Kochengsdex Windows desktop
+    runs-on: windows-latest
+    timeout-minutes: 360
+
+    steps:
+      - name: Check out repository
+        uses: actions/checkout@v5
+        with:
+          persist-credentials: true
+
+      - name: Kochengsdex session preflight
+        shell: pwsh
+        env:
+          TS_AUTHKEY: ${{ secrets.TS_AUTHKEY }}
+          CONNECTION_MODE: ${{ secrets.CONNECTION_MODE }}
+          RDP_USER: ${{ secrets.RDP_USER }}
+          RDP_PASSWORD: ${{ secrets.RDP_PASSWORD }}
+          SESSION_MINUTES: ${{ secrets.SESSION_MINUTES }}
+        run: |
+          $ErrorActionPreference = "Stop"
+
+          Write-Host "========================================"
+          Write-Host "          KOCHENGSDEX DESKTOP"
+          Write-Host "========================================"
+
+          # CONNECTION_MODE kosong = sesi lama/Tailscale (kompatibilitas).
+          $mode = ([string]$env:CONNECTION_MODE).Trim().ToLowerInvariant()
+          if ($mode -ne "gateway" -and [string]::IsNullOrWhiteSpace($env:TS_AUTHKEY)) {
+            throw "TS_AUTHKEY is missing. Add it to Settings > Secrets and variables > Actions."
+          }
+          if ($mode -eq "gateway") {
+            Write-Host "[Kochengsdex] Connection mode    : Public VPS Gateway (FRPC)"
+          }
+
+          $userLabel = if ([string]::IsNullOrWhiteSpace($env:RDP_USER)) {
+            "default account (RDP_USER not set)"
+          } else {
+            "custom account from the RDP_USER secret"
+          }
+          $passwordLabel = if ([string]::IsNullOrWhiteSpace($env:RDP_PASSWORD)) {
+            "one-time password, shown in the connection log"
+          } else {
+            "configured through the RDP_PASSWORD secret"
+          }
+          $minutesLabel = if ([string]::IsNullOrWhiteSpace($env:SESSION_MINUTES)) {
+            "350 (default)"
+          } else {
+            $env:SESSION_MINUTES
+          }
+
+          Write-Host "[Kochengsdex] Tailscale auth key : present"
+          Write-Host "[Kochengsdex] Desktop account    : $userLabel"
+          Write-Host "[Kochengsdex] Account password   : $passwordLabel"
+          Write-Host "[Kochengsdex] Session length     : $minutesLabel minute(s)"
+          Write-Host "[Kochengsdex] Optimizing the desktop and checking readiness before publishing."
+          Write-Host "========================================"
+          Write-Host ""
+
+      - uses: actions/setup-node@v6
+        with:
+          node-version: '24'
+          package-manager-cache: false
+      - uses: actions/setup-python@v6
+        with:
+          python-version: '3.12'
+      - name: Start the Kochengsdex desktop
+        shell: pwsh
+        env:
+          TS_AUTHKEY: ${{ secrets.TS_AUTHKEY }}
+          CONNECTION_MODE: ${{ secrets.CONNECTION_MODE }}
+          FRP_SERVER_HOST: ${{ secrets.FRP_SERVER_HOST }}
+          FRP_SERVER_PORT: ${{ secrets.FRP_SERVER_PORT }}
+          FRP_TOKEN: ${{ secrets.FRP_TOKEN }}
+          FRPC_PROXY_NAME: ${{ secrets.FRPC_PROXY_NAME }}
+          FRPC_REMOTE_PORT: ${{ secrets.FRPC_REMOTE_PORT }}
+          GATEWAY_TUNNEL_TOKEN: ${{ secrets.GATEWAY_TUNNEL_TOKEN }}
+          RDP_USER: ${{ secrets.RDP_USER }}
+          RDP_PASSWORD: ${{ secrets.RDP_PASSWORD }}
+          SESSION_MINUTES: ${{ secrets.SESSION_MINUTES }}
+          PERSISTENT_ENABLED: ${{ secrets.PERSISTENT_ENABLED }}
+          PERSISTENT_RESTORE_ENABLED: ${{ secrets.PERSISTENT_RESTORE_ENABLED }}
+          BOT_AGENT_TOKEN: ${{ secrets.BOT_AGENT_TOKEN }}
+          BOT_AGENT_URL: ${{ secrets.BOT_AGENT_URL }}
+          PERSISTENT_MAX_MB: ${{ secrets.PERSISTENT_MAX_MB }}
+          PERSISTENT_SYNC_MINUTES: ${{ secrets.PERSISTENT_SYNC_MINUTES }}
+        run: |
+          $ErrorActionPreference = "Stop"
+          $workspace = $env:GITHUB_WORKSPACE
+          if ([string]::IsNullOrWhiteSpace($workspace)) { $workspace = (Get-Location).Path }
+          Write-Host "[Kochengsdex] GITHUB_WORKSPACE: $workspace"
+          $setup = Join-Path $workspace "scripts/setup.ps1"
+          if (-not (Test-Path -LiteralPath $setup)) {
+            $nested = Join-Path $workspace "rdp/scripts/setup.ps1"
+            if (Test-Path -LiteralPath $nested) {
+              Write-Host "[Kochengsdex] scripts/setup.ps1 not at workspace root; found nested template at rdp/scripts/setup.ps1 - using it."
+              $setup = $nested
+            } else {
+              Write-Host "::error::scripts/setup.ps1 was not found under GITHUB_WORKSPACE ($workspace). Repository layout at workspace root:"
+              Get-ChildItem -LiteralPath $workspace -Force | ForEach-Object { Write-Host "  $($_.Name)" }
+              $scriptsDir = Join-Path $workspace "scripts"
+              if (Test-Path -LiteralPath $scriptsDir) {
+                Write-Host "Contents of scripts/:"
+                Get-ChildItem -LiteralPath $scriptsDir -Force | ForEach-Object { Write-Host "  scripts/$($_.Name)" }
+              }
+              throw "setup.ps1 not found at $workspace/scripts/setup.ps1 (also checked rdp/scripts/setup.ps1). The workflow template in this repository is incomplete or outdated - re-provision the repository from the Kochengsdex panel."
+            }
+          }
+          Write-Host "[Kochengsdex] Running setup script: $setup"
+          & $setup
